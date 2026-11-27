@@ -10,8 +10,9 @@ import com.hiportafolio.util.ValidationUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.NoSuchFileException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -34,19 +35,16 @@ public class DescargarArchivoServlet extends HttpServlet {
         try {
             Archivo archivo = archivoService.buscarPorId(id);
             String rutaBase = FileUtil.getUploadRoot(getServletContext().getRealPath("/"));
-            Path ruta = Paths.get(rutaBase,
-                    archivo.getRuta().replace("/", File.separator));
-            if (!Files.exists(ruta)) { resp.sendError(HttpServletResponse.SC_NOT_FOUND); return; }
+            try (InputStream contenido = archivoService.abrirArchivo(archivo, rutaBase)) {
+                resp.setContentType("application/octet-stream");
+                resp.setContentLengthLong(archivo.getTamano());
+                resp.setHeader("Content-Disposition",
+                    "attachment; filename=\"" + archivo.getNombreOriginal() + "\"");
+                resp.setHeader("Cache-Control", "no-cache");
+                contenido.transferTo(resp.getOutputStream());
+            }
 
-            resp.setContentType("application/octet-stream");
-            resp.setContentLengthLong(archivo.getTamano());
-            resp.setHeader("Content-Disposition",
-                "attachment; filename=\"" + archivo.getNombreOriginal() + "\"");
-            resp.setHeader("Cache-Control", "no-cache");
-
-            Files.copy(ruta, resp.getOutputStream());
-
-        } catch (ApplicationException e) {
+        } catch (ApplicationException | NoSuchFileException e) {
             LOGGER.log(Level.WARNING, "Archivo no encontrado al descargar: id=" + id);
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
         }

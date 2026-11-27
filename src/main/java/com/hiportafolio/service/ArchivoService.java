@@ -11,6 +11,9 @@ import com.hiportafolio.util.ValidationUtil;
 import jakarta.servlet.http.Part;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -28,6 +31,7 @@ public class ArchivoService {
 
     private static final Logger LOGGER = Logger.getLogger(ArchivoService.class.getName());
     private final ArchivoDAO archivoDAO = new ArchivoDAO();
+    private final SupabaseStorage storage = new SupabaseStorage();
 
     public List<Archivo> listar() throws ApplicationException {
         try {
@@ -103,10 +107,16 @@ public class ArchivoService {
             );
         }
 
+        boolean remoto = "evidencias".equals(subdir);
+        String nombreSistema = null;
         try {
-            // 5. Guardar físicamente
-            String nombreSistema = FileUtil.guardarArchivo(part, uploadPath);
-            String ruta          = subdir + "/" + nombreSistema;
+            if (remoto) {
+                nombreSistema = FileUtil.generarNombreUnico(ValidationUtil.obtenerExtension(nombreOriginal));
+                storage.subir(nombreSistema, part);
+            } else {
+                nombreSistema = FileUtil.guardarArchivo(part, uploadPath);
+            }
+            String ruta = remoto ? SupabaseStorage.PREFIJO_RUTA + nombreSistema : subdir + "/" + nombreSistema;
 
             // 6. Persistir metadatos
             Archivo archivo = new Archivo();
@@ -124,12 +134,31 @@ public class ArchivoService {
             return archivo;
 
         } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, "Error al escribir archivo en disco", e);
+            LOGGER.log(Level.SEVERE, "Error al guardar archivo", e);
+            if (remoto) {
+                throw new ApplicationException("No se pudo subir la evidencia a Supabase Storage. "
+                        + "Revise la configuración del servidor y el bucket.", e);
+            }
             throw new ApplicationException("Error al guardar el archivo en el servidor.", e);
         } catch (DatabaseException e) {
+            if (remoto) {
+                try {
+                    storage.eliminar(nombreSistema);
+                } catch (IOException limpieza) {
+                    e.addSuppressed(limpieza);
+                }
+            }
             LOGGER.log(Level.SEVERE, "Error al guardar metadatos de archivo", e);
             throw new ApplicationException("Error al registrar el archivo en la base de datos.", e);
         }
+    }
+
+    public InputStream abrirArchivo(Archivo archivo, String uploadRoot) throws IOException {
+        String ruta = archivo.getRuta();
+        if (ruta.startsWith(SupabaseStorage.PREFIJO_RUTA)) {
+            return storage.abrir(ruta.substring(SupabaseStorage.PREFIJO_RUTA.length()));
+        }
+        return Files.newInputStream(Path.of(uploadRoot, ruta));
     }
 
     /**
@@ -141,6 +170,12 @@ public class ArchivoService {
     public void eliminarArchivo(int idArchivo, String uploadRoot) throws ApplicationException {
         try {
             Archivo archivo = buscarPorId(idArchivo);
+            String ruta = archivo.getRuta();
+            if (ruta.startsWith(SupabaseStorage.PREFIJO_RUTA)) {
+                storage.eliminar(ruta.substring(SupabaseStorage.PREFIJO_RUTA.length()));
+                archivoDAO.eliminar(idArchivo);
+                return;
+            }
 
             // Eliminar físicamente del disco
             String rutaAbsoluta = uploadRoot + archivo.getRuta().replace("/", java.io.File.separator);
@@ -155,6 +190,9 @@ public class ArchivoService {
 
         } catch (ApplicationException e) {
             throw e;
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Error al eliminar archivo de Supabase Storage", e);
+            throw new ApplicationException("No se pudo eliminar el archivo de Supabase Storage.", e);
         } catch (DatabaseException e) {
             LOGGER.log(Level.SEVERE, "Error al eliminar archivo de BD", e);
             throw new ApplicationException("Error al eliminar el archivo.", e);

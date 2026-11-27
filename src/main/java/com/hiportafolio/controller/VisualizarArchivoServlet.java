@@ -10,8 +10,9 @@ import com.hiportafolio.util.ValidationUtil;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.*;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.NoSuchFileException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -35,19 +36,15 @@ public class VisualizarArchivoServlet extends HttpServlet {
         try {
             Archivo archivo = archivoService.buscarPorId(id);
             String rutaBase = FileUtil.getUploadRoot(getServletContext().getRealPath("/"));
-            Path ruta = Paths.get(rutaBase,
-                    archivo.getRuta().replace("/", File.separator));
+            try (InputStream contenido = archivoService.abrirArchivo(archivo, rutaBase)) {
+                resp.setContentType(archivo.getTipoMime());
+                resp.setContentLengthLong(archivo.getTamano());
+                resp.setHeader("Content-Disposition",
+                    "inline; filename=\"" + archivo.getNombreOriginal() + "\"");
+                contenido.transferTo(resp.getOutputStream());
+            }
 
-            if (!Files.exists(ruta)) { resp.sendError(HttpServletResponse.SC_NOT_FOUND); return; }
-
-            resp.setContentType(archivo.getTipoMime());
-            resp.setContentLengthLong(archivo.getTamano());
-            resp.setHeader("Content-Disposition",
-                "inline; filename=\"" + archivo.getNombreOriginal() + "\"");
-
-            Files.copy(ruta, resp.getOutputStream());
-
-        } catch (ApplicationException e) {
+        } catch (ApplicationException | NoSuchFileException e) {
             LOGGER.log(Level.WARNING, "Archivo no encontrado: id=" + id);
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
         }

@@ -222,14 +222,26 @@ public class EvidenciaServlet extends HttpServlet {
                         idArchivo = archivo.getIdArchivo();
                     }
 
-                    evidenciaService.crearEvidencia(
-                            req.getParameter("titulo"),
-                            req.getParameter("descripcion"),
-                            req.getParameter("tipo"),
-                            req.getParameter("idSemana"),
-                            String.valueOf(idArchivo),
-                            req.getParameter("fechaEvidencia")
-                    );
+                    try {
+                        evidenciaService.crearEvidencia(
+                                req.getParameter("titulo"),
+                                req.getParameter("descripcion"),
+                                req.getParameter("tipo"),
+                                req.getParameter("idSemana"),
+                                String.valueOf(idArchivo),
+                                req.getParameter("fechaEvidencia")
+                        );
+                    } catch (ApplicationException e) {
+                        if (idArchivo > 0) {
+                            try {
+                                archivoService.eliminarArchivo(idArchivo,
+                                        FileUtil.getUploadRoot(getServletContext().getRealPath("/")));
+                            } catch (ApplicationException limpieza) {
+                                e.addSuppressed(limpieza);
+                            }
+                        }
+                        throw e;
+                    }
 
                     resp.sendRedirect(
                             ctx
@@ -298,6 +310,12 @@ public class EvidenciaServlet extends HttpServlet {
                     Constants.ATTR_ERROR,
                     e.getMessage()
             );
+
+            try {
+                req.setAttribute(Constants.ATTR_SEMANAS, semanaService.listar());
+            } catch (ApplicationException carga) {
+                LOGGER.log(Level.WARNING, "No se pudieron cargar las semanas", carga);
+            }
 
             req.getRequestDispatcher(
                     Constants.VIEW_ADM_EVI_CREAR

@@ -43,6 +43,9 @@ services:
       DB_NAME: hiportafolio
       DB_USER: hiportafolio_user
       DB_PASSWORD: hiportafolio_pass
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-https://poyeusbmzlvbcuhfmfdy.supabase.co}
+      SUPABASE_BUCKET: ${SUPABASE_BUCKET:-${SUPABASE_STORAGE_BUCKET:-Evidencias}}
     volumes:
       - uploads_data:/usr/local/tomcat/webapps/uploads
     depends_on:

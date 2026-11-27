@@ -279,3 +279,24 @@ Curso: Arquitectura de Software — 2026
 ---
 
 *HiPortafolio — Sistema desarrollado como proyecto integrador del curso de Arquitectura de Software*
+# Adjuntos de evidencias en Supabase Storage
+
+Las cargas nuevas desde **Evidencias → Nueva** o **Archivos → Evidencia**
+se guardan en el bucket `Evidencias` del proyecto `poyeusbmzlvbcuhfmfdy`.
+La base de datos guarda los metadatos y la referencia de cada archivo.
+
+En **Settings → API Keys** del proyecto, crea una clave secreta
+(`sb_secret_…`) y configúrala como `SUPABASE_SECRET_KEY` en el entorno del
+servidor Tomcat o del servicio donde se despliega la aplicación. Si usas
+Docker Compose, puedes definirla en el archivo local `.env`, excluido de Git.
+Reinicia o vuelve a desplegar la aplicación para cargar la variable.
+
+Puedes cambiar el proyecto con `SUPABASE_URL` y el bucket con
+`SUPABASE_BUCKET`. Respeta las mayúsculas del nombre del bucket.
+El servidor usa la clave secreta para operar en Storage sin añadir
+políticas de subida pública.
+
+Para verificar la integración, crea una evidencia con un archivo adjunto,
+confirma que el objeto aparece en **Storage → Files → Evidencias** y prueba
+**Ver archivo** y **Descargar** desde la aplicación. Los adjuntos anteriores
+se siguen leyendo desde el almacenamiento local si todavía están allí.
